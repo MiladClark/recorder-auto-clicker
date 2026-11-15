@@ -12,7 +12,7 @@ export function errorMessage(error: unknown, fallback = 'Could not complete this
   if (/disk.*full|not enough.*space/i.test(message)) return 'Not enough free space. Choose another save folder.';
   if (/access.*denied|permission.*denied/i.test(message)) return 'Cannot access this folder. Choose another save location.';
   if (/^(Choose |Set |Select a larger|Finish the current|Stop |This (button|shortcut)|A (button|shortcut)|Another recording)/.test(message) && message.length < 180 && !/[{}]|Cargo|plugin|from_bytes/i.test(message)) return message;
-  if (/^((Delay|Click interval|Hold time|Click time|Pause time) must be between|You can save up to|Use a different start\/stop|Ctrl \+ Shift \+ F12 is reserved)/.test(message) || /^[\w +]+ is already assigned to another item\.$/.test(message)) return message;
+  if (/^((Delay|Click interval|Hold time|Press time|Click time|Pause time) must be between|You can save up to|Use a different start\/stop|Ctrl \+ Shift \+ F12 is reserved)/.test(message) || /^[\w +]+ is already assigned to another item\.$/.test(message)) return message;
   return fallback;
 }
 export function filename(prefix: string, extension: string) {

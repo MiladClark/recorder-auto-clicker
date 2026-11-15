@@ -6,10 +6,10 @@ const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 export function ClickSpeedPreview({ intervalMs }: { intervalMs: number }) {
   const dot = useRef<HTMLSpanElement>(null);
   const wave = useRef<HTMLSpanElement>(null);
-  const valid = Number.isFinite(intervalMs) && intervalMs >= 0.1 && intervalMs <= 3600000;
+  const valid = Number.isFinite(intervalMs) && intervalMs >= 0.1 && intervalMs <= 7200000;
   const merged = valid && intervalMs < 80;
   const rate = valid ? 1000 / intervalMs : 0;
-  const label = !valid ? '— / sec' : rate >= 1 ? number.format(rate) + ' / sec' : '1 / ' + number.format(intervalMs / 1000) + ' sec';
+  const label = !valid ? '— / sec' : rate >= 1 ? number.format(rate) + ' clicks / sec' : '1 click / ' + number.format(intervalMs / 1000) + ' sec';
 
   useEffect(() => {
     const preference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -54,6 +54,6 @@ export function ClickSpeedPreview({ intervalMs }: { intervalMs: number }) {
     aria-label={'Click speed preview: ' + label + (merged ? '. Pulses merge at this speed.' : '')}
     title={merged ? 'Pulses merge at this speed; the number shows the actual rate.' : 'Click rhythm preview'}>
     <span className="click-speed-disc" aria-hidden="true"><span className="click-speed-wave" ref={wave} /><span className="click-speed-dot" ref={dot} /></span>
-    <span className="click-speed-label" aria-hidden="true"><strong>{label}</strong><small>{merged ? 'Merged pulses' : 'Preview'}</small></span>
+    <span className="click-speed-label" aria-hidden="true"><strong>{label}</strong><small>Preview only</small></span>
   </div>;
 }

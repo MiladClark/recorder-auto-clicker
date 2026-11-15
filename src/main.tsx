@@ -4,6 +4,7 @@ import App from './App';
 import { DesktopSurface } from './components/DesktopSurface';
 import { StartupShell } from './components/StartupShell';
 import './index.css';
+import './components/ClickerTab.css';
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>

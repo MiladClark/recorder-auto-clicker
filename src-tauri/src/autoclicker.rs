@@ -24,6 +24,8 @@ pub struct ClickerItem {
     pub action: Option<Binding>,
     pub mode: Mode,
     pub interval_ms: f64,
+    #[serde(default)]
+    pub press_ms: f64,
     #[serde(default = "default_duration")]
     pub hold_ms: f64,
     #[serde(default = "default_duration")]
@@ -45,6 +47,9 @@ impl ClickerItem {
         }
         if !self.interval_ms.is_finite() || !(0.1..=3_600_000.0).contains(&self.interval_ms) {
             return Err("Delay must be between 0.1 ms and 1 hour.".into());
+        }
+        if !self.press_ms.is_finite() || !(0.0..=3_600_000.0).contains(&self.press_ms) {
+            return Err("Press time must be between 0 ms and 1 hour.".into());
         }
         for (label, value) in [
             ("Hold time", self.hold_ms),
@@ -170,7 +175,8 @@ impl AutoClickerState {
             .values()
             .filter(|worker| {
                 worker.running.load(Ordering::SeqCst)
-                    && matches!(worker.item.mode, Mode::Hold | Mode::Cycle)
+                    && (matches!(worker.item.mode, Mode::Hold | Mode::Cycle)
+                        || worker.item.press_ms > 0.0)
             })
             .filter_map(|worker| worker.item.action.as_ref())
             .flat_map(input_keys)
@@ -488,7 +494,9 @@ fn start(app: AppHandle, id: &str) -> Result<(), String> {
     if workers.values().any(|worker| {
         worker.running.load(Ordering::SeqCst)
             && (matches!(item.mode, Mode::Hold | Mode::Cycle)
-                || matches!(worker.item.mode, Mode::Hold | Mode::Cycle))
+                || matches!(worker.item.mode, Mode::Hold | Mode::Cycle)
+                || item.press_ms > 0.0
+                || worker.item.press_ms > 0.0)
             && worker
                 .item
                 .action
@@ -573,13 +581,14 @@ fn start(app: AppHandle, id: &str) -> Result<(), String> {
                 burst_end = Instant::now() + duration(worker_item.burst_ms);
             }
             let hold = matches!(worker_item.mode, Mode::Hold | Mode::Cycle);
+            let separate_release = hold || worker_item.press_ms > 0.0;
             // A partial SendInput can leave a button down, so always release on error.
-            if let Err(reason) = send_action(&action, true, !hold) {
+            if let Err(reason) = send_action(&action, true, !separate_release) {
                 let _ = send_action(&action, false, true);
                 error = Some(reason);
                 break;
             }
-            held = hold;
+            held = separate_release;
             worker_count.fetch_add(1, Ordering::SeqCst);
             if hold {
                 phase(Phase::Holding);
@@ -603,6 +612,19 @@ fn start(app: AppHandle, id: &str) -> Result<(), String> {
                 continue;
             }
             phase(Phase::Clicking);
+            if separate_release {
+                // Keep the button down long enough for applications that poll its state.
+                wait(duration(worker_item.press_ms));
+                if let Err(reason) = send_action(&action, false, true) {
+                    error = Some(reason);
+                    break;
+                }
+                held = false;
+                if !worker_running.load(Ordering::SeqCst) {
+                    break;
+                }
+            }
+            phase(Phase::Resting);
             let mut delay = duration(worker_item.interval_ms);
             if matches!(worker_item.mode, Mode::Burst) {
                 delay = delay.min(burst_end.saturating_duration_since(Instant::now()));
@@ -733,6 +755,7 @@ mod tests {
             }),
             mode: Mode::Repeat,
             interval_ms: 0.5,
+            press_ms: 0.0,
             hold_ms: default_duration(),
             burst_ms: default_duration(),
             pause_ms: default_duration(),
@@ -758,12 +781,13 @@ mod tests {
     #[test]
     fn existing_items_keep_their_behavior_and_timed_fields_are_validated() {
         let mut legacy = serde_json::to_value(item("old", 134, 117)).unwrap();
-        for field in ["hold_ms", "pause_ms", "burst_ms"] {
+        for field in ["hold_ms", "pause_ms", "burst_ms", "press_ms"] {
             legacy.as_object_mut().unwrap().remove(field);
         }
         let old: ClickerItem = serde_json::from_value(legacy).unwrap();
         assert!(matches!(old.mode, Mode::Repeat));
         assert_eq!(old.interval_ms, 0.5);
+        assert_eq!(old.press_ms, 0.0);
         assert_eq!(old.hold_ms, 1000.0);
         let mut timed = old.clone();
         timed.mode = Mode::Cycle;
@@ -780,6 +804,18 @@ mod tests {
                 }
                 assert!(value.validate().is_err());
             }
+        }
+    }
+    #[test]
+    fn press_duration_accepts_legacy_zero_and_rejects_invalid_values() {
+        let mut value = item("press", 1, 117);
+        for press in [0.0, 0.5, 10.0, 3_600_000.0] {
+            value.press_ms = press;
+            assert!(value.validate().is_ok());
+        }
+        for press in [-1.0, f64::NAN, f64::INFINITY, 3_600_001.0] {
+            value.press_ms = press;
+            assert!(value.validate().is_err());
         }
     }
     #[test]

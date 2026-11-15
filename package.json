@@ -24,7 +24,8 @@
     "test:desktop": "node tests/desktop.mjs && node tests/clicker-native.mjs",
     "brand:generate": "node scripts/brand.mjs",
     "test:clicker": "node tests/clicker-browser.mjs",
-    "test:clicker:native": "node tests/clicker-native.mjs"
+    "test:clicker:native": "node tests/clicker-native.mjs",
+    "test:clicker:timing": "node tests/clicker-timing-native.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

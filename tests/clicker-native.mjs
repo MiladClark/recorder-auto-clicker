@@ -16,21 +16,22 @@ const invoke=(name,args={})=>page.eval(({name,args})=>window.__TAURI_INTERNALS__
 const status=async id=>(await invoke('get_autoclicker_status')).find(item=>item.id===id)||{running:false,clicks:0};
 const waitStatus=async(id,running)=>{for(let n=0;n<60;n++){if((await status(id)).running===running)return;await delay(50);}throw new Error('Status did not become '+running+' for '+id);};
 const learn=async(target,type,code)=>{await page.click(target==='output'?'Choose action button':'Set start/stop shortcut');await page.wait(()=>!!document.querySelector('.binding-prompt'));input(type,code);await page.wait(()=>!document.querySelector('.binding-prompt'));};
-const save=async()=>{await page.click('Save item');await page.wait(()=>!document.querySelector('.clicker-editor')||!!document.querySelector('.clicker-page [role=alert]'));assert(!await page.eval(()=>document.querySelector('.clicker-page [role=alert]')?.textContent),await page.eval(()=>document.querySelector('.clicker-page [role=alert]')?.textContent));};
+const save=async()=>{await page.click('Save action');await page.wait(()=>!document.querySelector('.clicker-editor')||!!document.querySelector('.clicker-page [role=alert]'));assert(!await page.eval(()=>document.querySelector('.clicker-page [role=alert]')?.textContent),await page.eval(()=>document.querySelector('.clicker-page [role=alert]')?.textContent));};
 const setDelay=async value=>page.eval(value=>{const node=document.querySelector('#clicker-delay');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,value);node.dispatchEvent(new Event('input',{bubbles:true}));},String(value));
 try{
  const targets=await(await fetch(endpoint+'/json/list')).json();page=await browser.attach(targets.find(target=>!target.url.includes('surface=')).id);
  await page.wait(()=>!!document.querySelector('.recorder-page'));await page.tab('Auto-clicker');
  original=await invoke('get_clicker_items');await invoke('stop_autoclicker',{id:null});
  for(const item of original)await invoke('delete_clicker_item',{id:item.id});
- await page.wait(()=>document.querySelector('.clicker-items').textContent.includes('No items'));
- input('focus');
+ await page.wait(()=>document.querySelector('.clicker-items')?.textContent.includes('Your first click'));
+ await invoke('tray_action',{action:'open'});input('focus');await page.wait(()=>document.hasFocus());
  const blank=await page.eval(()=>({x:screenX+innerWidth/2,y:screenY+innerHeight-65}));input('move',0,blank.x,blank.y);
- await page.click('Add item');await learn('output','mouse',1);
+ await page.click('Add action');await learn('output','mouse',1);
  assert.match(await page.eval(()=>document.querySelector('.output-binding').textContent),/Mouse left/);
+ await page.eval(()=>{const node=document.querySelector('#clicker-press');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(node,'0');node.dispatchEvent(new Event('input',{bubbles:true}));});
  await setDelay(.5);await save();
- await page.click('Add item');await learn('output','key',75);await learn('trigger','key',118);await setDelay(25);await save();
- await page.click('Add item');await learn('output','key',79);await learn('trigger','mouse',6);await page.click('Action mode');await page.eval(()=>document.querySelector('[role=option][data-value=hold]').click());await save();
+ await page.click('Add action');await learn('output','key',75);await learn('trigger','key',118);await setDelay(25);await save();
+ await page.click('Add action');await learn('output','key',79);await learn('trigger','mouse',6);await page.click('Action mode');await page.eval(()=>document.querySelector('[role=option][data-value=hold]').click());await save();
  const [left,k,o]=await invoke('get_clicker_items');
  assert.equal(left.interval_ms,.5);assert.equal(left.trigger.vk,117);assert.equal(k.action.vk,75);assert.equal(k.trigger.vk,118);assert.equal(o.trigger.vk,6);assert.equal(o.mode,'hold');
  assert.equal(JSON.parse(readFileSync(dataPath,'utf8')).length,3);
@@ -40,7 +41,7 @@ try{
  console.log('PASS native capture of left mouse, K, O and a side mouse shortcut; each item persists separately.');
  // Observe delivered events in the real WebView, not only the worker counter.
  await page.eval(()=>{document.activeElement?.blur();window.__clickerProbe={mouse:0,k:0};window.addEventListener('pointerdown',()=>window.__clickerProbe.mouse++);window.addEventListener('keydown',event=>{if(event.keyCode===75)window.__clickerProbe.k++;});});
- input('move',0,blank.x,blank.y);input('key',117);await waitStatus(left.id,true);
+ await invoke('tray_action',{action:'open'});await page.wait(()=>document.hasFocus());input('move',0,blank.x,blank.y);input('key',117);await waitStatus(left.id,true);
  input('key',118);await waitStatus(k.id,true);
  input('mouse',6);await waitStatus(o.id,true);
  await delay(180);
@@ -86,7 +87,7 @@ try{
  await page.click('Start Mouse left');input('key',117);await waitStatus(left.id,true);input('key',117);await waitStatus(left.id,false);await delay(2200);assert.equal((await status(left.id)).running,false);
  console.log('PASS emergency stop cancels pending mouse starts; using a shortcut during the countdown cannot restart a stopped item.');
  // Time actual Windows down/up events, not just the worker's click counter.
- input('focus');
+ await invoke('tray_action',{action:'open'});input('focus');await page.wait(()=>document.hasFocus());
  await page.eval(()=>{
   document.activeElement?.blur();window.__timingEvents=[];
   for(const type of ['keydown','keyup'])window.addEventListener(type,event=>{
@@ -121,7 +122,7 @@ try{
  await invoke('save_clicker_item',{item:{...timed,hold_ms:120,pause_ms:10000}});
  await page.eval(()=>{window.__timingEvents=[];});await invoke('start_autoclicker',{id:timed.id});await phase('resting');
  const restingCount=(await status(timed.id)).clicks;await delay(180);assert.equal((await status(timed.id)).clicks,restingCount);
- await page.wait(()=>document.querySelector('[data-item-id="timing-test"]').textContent.includes('Paused'));
+ await page.wait(()=>document.querySelector('[data-item-id="timing-test"]').textContent.includes('Waiting'));
  stopAt=performance.now();await invoke('stop_autoclicker',{id:timed.id});assert(performance.now()-stopAt<400,'Stop was blocked by pause');
  const afterStop=(await page.eval(()=>window.__timingEvents)).length;await delay(180);assert.equal((await page.eval(()=>window.__timingEvents)).length,afterStop);
  await invoke('save_clicker_item',{item:{...timed,hold_ms:10000,pause_ms:10000}});await invoke('start_autoclicker',{id:timed.id});await phase('holding');

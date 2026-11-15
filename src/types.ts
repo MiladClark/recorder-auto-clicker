@@ -5,6 +5,7 @@ export interface ClickerItem {
   action: Binding | null;
   mode: 'repeat' | 'hold' | 'cycle' | 'burst';
   interval_ms: number;
+  press_ms: number;
   hold_ms: number;
   burst_ms: number;
   pause_ms: number;
