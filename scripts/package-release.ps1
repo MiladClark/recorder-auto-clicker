@@ -19,7 +19,20 @@ try {
     $taskPortable = Join-Path $taskStage 'FrameCue'
     New-Item -ItemType Directory -Path $taskPortable | Out-Null
     Copy-Item -LiteralPath $taskExe -Destination (Join-Path $taskPortable 'FrameCue.exe')
-    Copy-Item -LiteralPath (Join-Path $taskRoot 'README.md') -Destination (Join-Path $taskPortable 'README.md')
+    $documentation = @(
+        'README.md'
+        'README.fa.md'
+        'public\brand\framecue-icon.svg'
+        'docs\images\recorder.png'
+        'docs\images\voice.png'
+        'docs\images\screenshot.png'
+        'docs\images\clicker.png'
+    )
+    foreach ($doc in $documentation) {
+        $destination = Join-Path $taskPortable $doc
+        New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $taskRoot $doc) -Destination $destination
+    }
     $taskLicenses = Join-Path $taskPortable 'licenses'
     New-Item -ItemType Directory -Path $taskLicenses | Out-Null
     Copy-Item -LiteralPath (Join-Path $taskRoot 'licenses\sinaui-MIT.txt') -Destination $taskLicenses
